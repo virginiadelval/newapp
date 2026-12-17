@@ -9,6 +9,7 @@
   const IS_APPS_SCRIPT = (typeof google !== 'undefined' && google.script && google.script.run);
   const GAS_METHODS = new Set([
     'getAuthStatus', 'setupFirstAdmin', 'login', 'getCurrentUser', 'logout',
+    'listUsers', 'createUser', 'setUserActive',
     'loadAppState', 'saveAppState',
     'exportBackupToDrive', 'exportCsvToDrive'
   ]);
@@ -1946,7 +1947,7 @@
       `${currentUser.firstName} ${currentUser.lastName} · ${isAdmin ? 'Administrador' : 'Gestión de pedidos'}`;
     document.getElementById('userProfile').hidden = false;
     document.getElementById('btnHamMenu').hidden = !isAdmin;
-    document.getElementById('btnManageUsers').hidden = true;
+    document.getElementById('btnManageUsers').hidden = !isAdmin;
     document.getElementById('btnDrive').hidden = !isAdmin;
     document.getElementById('authScreen').hidden = true;
     document.body.classList.remove('auth-locked');
@@ -2047,7 +2048,7 @@
       const submit = form.querySelector('[type="submit"]');
       submit.disabled = true;
       try {
-        await callAppsScript('createUser', {
+        await callAppsScript('createUser', authToken, {
           firstName: document.getElementById('newUserFirstName').value,
           lastName: document.getElementById('newUserLastName').value,
           email: document.getElementById('newUserEmail').value,
@@ -2369,6 +2370,7 @@
   });
 
   function switchTab(tab) {
+    if (currentUser && currentUser.role !== 'admin' && !ORDER_USER_TABS.has(tab)) return;
     ui.activeTab = tab;
     const subEl = document.getElementById('activeSectionSub');
     if (subEl && SECTION_LABELS[tab]) {
@@ -4455,7 +4457,7 @@
     const list = document.getElementById('usersList');
     list.textContent = 'Cargando usuarios...';
     try {
-      const response = await callAppsScript('listUsers');
+      const response = await callAppsScript('listUsers', authToken);
       const users = response.users || [];
       list.innerHTML = users.map(user => `
         <div class="user-list-item">
@@ -4479,7 +4481,7 @@
 
           button.disabled = true;
           try {
-            await callAppsScript('setUserActive', user.id, active);
+            await callAppsScript('setUserActive', authToken, user.id, active);
             await renderUsersList();
             showToast(`Cuenta ${active ? 'activada' : 'desactivada'} correctamente.`);
           } catch (error) {

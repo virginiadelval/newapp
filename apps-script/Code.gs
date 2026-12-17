@@ -21,7 +21,7 @@ const ORDER_DETAIL_HEADERS = [
 ];
 const ADMIN_HEADERS = [
   'id', 'nombre', 'apellido', 'email', 'salt',
-  'passwordHash', 'activo', 'creado'
+  'passwordHash', 'activo', 'creado', 'rol'
 ];
 const EXTERNAL_ORIGIN = 'https://virginiadelval.github.io';
 const BRIDGE_METHODS = [
@@ -30,6 +30,9 @@ const BRIDGE_METHODS = [
   'login',
   'getCurrentUser',
   'logout',
+  'listUsers',
+  'createUser',
+  'setUserActive',
   'loadAppState',
   'saveAppState',
   'exportBackupToDrive',
@@ -80,7 +83,7 @@ function doGet(e) {
 }
 
 function getAuthStatus() {
-  return { setupRequired: readAdministrator_() === null };
+  return { setupRequired: readUsers_().length === 0 };
 }
 
 function setupFirstAdmin(setupKey, userData) {
@@ -94,24 +97,26 @@ function setupFirstAdmin(setupKey, userData) {
     if (configuredKey.length < 32 || !constantTimeEquals_(String(setupKey || ''), configuredKey)) {
       throw new Error('Clave de configuración inválida o no configurada en Apps Script.');
     }
-    if (readAdministratorFromSheet_(adminSheet)) {
+    if (readUsersFromSheet_(adminSheet).length) {
       throw new Error('La configuración inicial ya fue completada.');
     }
 
-    const input = validateAdminInput_(userData);
+    const input = validateUserInput_(Object.assign({}, userData, { role: 'admin' }));
     const salt = Utilities.getUuid();
-    adminSheet.appendRow([
-      Utilities.getUuid(),
-      spreadsheetText_(input.firstName),
-      spreadsheetText_(input.lastName),
-      spreadsheetText_(input.email),
+    const admin = {
+      id: Utilities.getUuid(),
+      firstName: input.firstName,
+      lastName: input.lastName,
+      email: input.email,
       salt,
-      derivePasswordHash_(input.password, salt),
-      true,
-      new Date().toISOString()
-    ]);
+      passwordHash: derivePasswordHash_(input.password, salt),
+      active: true,
+      createdAt: new Date().toISOString(),
+      role: 'admin'
+    };
+    appendUser_(adminSheet, admin);
     properties.deleteProperty(ADMIN_SETUP_KEY_PROPERTY);
-    return createSession_(readAdministratorFromSheet_(adminSheet));
+    return createSession_(admin);
   } finally {
     lock.releaseLock();
   }
@@ -128,11 +133,10 @@ function login(email, password) {
     throw new Error('Demasiados intentos. Espera 15 minutos antes de volver a intentar.');
   }
 
-  const admin = readAdministrator_();
-  const salt = admin ? admin.salt : Utilities.getUuid();
+  const user = readUsers_().find(function (entry) { return entry.email === normalizedEmail; });
+  const salt = user ? user.salt : Utilities.getUuid();
   const passwordHash = derivePasswordHash_(String(password), salt);
-  if (!admin || !admin.active || admin.email !== normalizedEmail ||
-      !constantTimeEquals_(passwordHash, admin.passwordHash)) {
+  if (!user || !user.active || !constantTimeEquals_(passwordHash, user.passwordHash)) {
     const attempts = Number(cache.get(attemptKey) || 0) + 1;
     cache.put(attemptKey, String(attempts), 900);
     if (attempts >= 5) {
@@ -144,11 +148,79 @@ function login(email, password) {
 
   cache.remove(attemptKey);
   cache.remove(lockoutKey);
-  return createSession_(admin);
+  return createSession_(user);
+}
+
+function listUsers(token) {
+  requireAdmin_(token);
+  return { users: readUsers_().map(publicUser_) };
+}
+
+function createUser(token, userData) {
+  requireAdmin_(token);
+  const input = validateUserInput_(userData);
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) throw new Error('No se pudo crear el usuario. Intenta nuevamente.');
+
+  try {
+    const sheets = getSheets_();
+    requireAdmin_(token);
+    const users = readUsersFromSheet_(sheets.admin);
+    if (users.some(function (user) { return user.email === input.email; })) {
+      throw new Error('Ya existe una cuenta con ese correo electrónico.');
+    }
+
+    const salt = Utilities.getUuid();
+    const user = {
+      id: Utilities.getUuid(),
+      firstName: input.firstName,
+      lastName: input.lastName,
+      email: input.email,
+      salt: salt,
+      passwordHash: derivePasswordHash_(input.password, salt),
+      active: true,
+      createdAt: new Date().toISOString(),
+      role: input.role
+    };
+    appendUser_(sheets.admin, user);
+    return { user: publicUser_(user) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function setUserActive(token, userId, active) {
+  requireAdmin_(token);
+  const id = String(userId || '').trim();
+  if (!id) throw new Error('Falta el identificador del usuario.');
+  if (typeof active !== 'boolean') throw new Error('El estado del usuario no es válido.');
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) throw new Error('No se pudo actualizar el usuario. Intenta nuevamente.');
+  try {
+    const sheet = getSheets_().admin;
+    const currentRequester = requireAdmin_(token);
+    const users = readUsersFromSheet_(sheet);
+    const user = users.find(function (entry) { return entry.id === id; });
+    if (!user) throw new Error('No se encontró el usuario solicitado.');
+    if (!active && user.id === currentRequester.id) {
+      throw new Error('No puedes desactivar tu propia cuenta.');
+    }
+    if (!active && user.role === 'admin' &&
+        users.filter(function (entry) { return entry.role === 'admin' && entry.active; }).length <= 1) {
+      throw new Error('No puedes desactivar al último administrador activo.');
+    }
+
+    sheet.getRange(user.rowNumber, 7).setValue(active);
+    SpreadsheetApp.flush();
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function getCurrentUser(token) {
-  return { user: requireAdmin_(token) };
+  return { user: requireUser_(token) };
 }
 
 function logout(token) {
@@ -157,7 +229,7 @@ function logout(token) {
 }
 
 function loadAppState(token) {
-  requireAdmin_(token);
+  const user = requireUser_(token);
   const sheets = getSheets_();
   const record = readAppData_(sheets.data);
   if (!record) {
@@ -166,23 +238,26 @@ function loadAppState(token) {
       exists: false,
       revision: '',
       data: null,
-      folderUrl: sheets.spreadsheet.getUrl()
+      folderUrl: user.role === 'admin' ? sheets.spreadsheet.getUrl() : ''
     };
   }
 
-  const state = JSON.parse(record.json);
+  const storedState = JSON.parse(record.json);
+  const state = user.role === 'admin'
+    ? storedState
+    : { products: productsForOrderUsers_(storedState.products) };
   state.orders = readOrders_(sheets);
   return {
     ok: true,
     exists: true,
     revision: record.revision,
     data: state,
-    folderUrl: sheets.spreadsheet.getUrl()
+    folderUrl: user.role === 'admin' ? sheets.spreadsheet.getUrl() : ''
   };
 }
 
 function saveAppState(token, stateObj, expectedRevision) {
-  requireAdmin_(token);
+  requireUser_(token);
   if (!stateObj || typeof stateObj !== 'object' || Array.isArray(stateObj)) {
     throw new Error('Los datos recibidos no tienen un formato válido.');
   }
@@ -194,6 +269,7 @@ function saveAppState(token, stateObj, expectedRevision) {
   }
 
   try {
+    const user = requireUser_(token);
     const current = readAppData_(sheets.data);
     const currentRevision = current ? current.revision : '';
     if (String(expectedRevision || '') !== currentRevision) {
@@ -203,10 +279,19 @@ function saveAppState(token, stateObj, expectedRevision) {
       };
     }
 
+    if (user.role !== 'admin' && !current) {
+      return { ok: false, error: 'El administrador debe inicializar los datos antes de guardar pedidos.' };
+    }
+    if (user.role !== 'admin' && !Array.isArray(stateObj.orders)) {
+      throw new Error('Los pedidos recibidos no tienen un formato válido.');
+    }
+
     const orders = Array.isArray(stateObj.orders) ? stateObj.orders : [];
     writeOrders_(sheets, orders);
 
-    const data = Object.assign({}, stateObj);
+    const data = user.role === 'admin'
+      ? Object.assign({}, stateObj)
+      : JSON.parse(current.json);
     delete data.orders;
     const revision = Utilities.getUuid();
     writeAppData_(sheets.data, JSON.stringify(data), revision);
@@ -259,7 +344,7 @@ function getSheets_() {
   const data = ensureSheet_(spreadsheet, APP_DATA_SHEET, APP_DATA_HEADERS);
   const orders = ensureSheet_(spreadsheet, ORDERS_SHEET, ORDER_HEADERS);
   const details = ensureSheet_(spreadsheet, ORDER_DETAILS_SHEET, ORDER_DETAIL_HEADERS);
-  const admin = ensureSheet_(spreadsheet, USERS_SHEET, ADMIN_HEADERS);
+  const admin = ensureUsersSheet_(spreadsheet);
   const sheets = {
     spreadsheet: spreadsheet,
     data: data,
@@ -466,70 +551,137 @@ function ensureSheet_(spreadsheet, name, headers) {
   return sheet;
 }
 
-function readAdministrator_() {
-  return readAdministratorFromSheet_(getSheets_().admin);
+function ensureUsersSheet_(spreadsheet) {
+  let sheet = spreadsheet.getSheetByName(USERS_SHEET);
+  if (!sheet) sheet = spreadsheet.insertSheet(USERS_SHEET);
+  if (sheet.getLastRow() === 0) return ensureSheet_(spreadsheet, USERS_SHEET, ADMIN_HEADERS);
+
+  const legacyHeaders = ADMIN_HEADERS.slice(0, -1);
+  const columnCount = sheet.getLastColumn();
+  if (columnCount === legacyHeaders.length) {
+    const actualHeaders = sheet.getRange(1, 1, 1, columnCount).getValues()[0];
+    if (legacyHeaders.every(function (header, index) { return actualHeaders[index] === header; })) {
+      sheet.getRange(1, ADMIN_HEADERS.length).setValue(ADMIN_HEADERS[ADMIN_HEADERS.length - 1]);
+      const rowCount = sheet.getLastRow() - 1;
+      if (rowCount > 0) {
+        sheet.getRange(2, ADMIN_HEADERS.length, rowCount, 1)
+          .setValues(Array.from({ length: rowCount }, function () { return ['admin']; }));
+      }
+    }
+  }
+  return ensureSheet_(spreadsheet, USERS_SHEET, ADMIN_HEADERS);
 }
 
-function readAdministratorFromSheet_(sheet) {
-  if (sheet.getLastRow() < 2) return null;
-  const row = sheet.getRange(2, 1, 1, ADMIN_HEADERS.length).getValues()[0];
-  if (!row[0]) return null;
-  return {
-    id: String(row[0]),
-    firstName: String(row[1]),
-    lastName: String(row[2]),
-    email: String(row[3]),
-    salt: String(row[4]),
-    passwordHash: String(row[5]),
-    active: row[6] === true || String(row[6]).toLowerCase() === 'true',
-    createdAt: String(row[7])
-  };
+function readUsers_() {
+  return readUsersFromSheet_(getSheets_().admin);
 }
 
-function validateAdminInput_(userData) {
+function readUsersFromSheet_(sheet) {
+  if (sheet.getLastRow() < 2) return [];
+  return sheet.getRange(2, 1, sheet.getLastRow() - 1, ADMIN_HEADERS.length).getValues()
+    .map(function (row, index) {
+      if (!row[0]) return null;
+      const role = String(row[8] || 'admin');
+      if (role !== 'admin' && role !== 'pedidos') {
+        throw new Error('El perfil de un usuario no es válido en la hoja Administrador.');
+      }
+      return {
+        id: String(row[0]),
+        firstName: String(row[1]),
+        lastName: String(row[2]),
+        email: String(row[3]).trim().toLowerCase(),
+        salt: String(row[4]),
+        passwordHash: String(row[5]),
+        active: row[6] === true || String(row[6]).toLowerCase() === 'true',
+        createdAt: String(row[7]),
+        role: role,
+        rowNumber: index + 2
+      };
+    })
+    .filter(function (user) { return user !== null; });
+}
+
+function appendUser_(sheet, user) {
+  sheet.appendRow([
+    spreadsheetText_(user.id),
+    spreadsheetText_(user.firstName),
+    spreadsheetText_(user.lastName),
+    spreadsheetText_(user.email),
+    user.salt,
+    user.passwordHash,
+    user.active,
+    user.createdAt,
+    user.role
+  ]);
+}
+
+function validateUserInput_(userData) {
   const input = userData || {};
   const firstName = String(input.firstName || '').trim();
   const lastName = String(input.lastName || '').trim();
   const email = String(input.email || '').trim().toLowerCase();
   const password = String(input.password || '');
+  const role = String(input.role || '');
   if (!firstName || !lastName) throw new Error('Ingresa nombre y apellido.');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Ingresa un correo válido.');
   if (password.length < 12) throw new Error('La clave debe tener al menos 12 caracteres.');
-  return { firstName: firstName, lastName: lastName, email: email, password: password };
+  if (role !== 'admin' && role !== 'pedidos') throw new Error('Selecciona un perfil válido.');
+  return { firstName: firstName, lastName: lastName, email: email, password: password, role: role };
 }
 
-function createSession_(admin) {
+function createSession_(user) {
   const token = Utilities.getUuid() + Utilities.getUuid();
   CacheService.getScriptCache().put(
     sessionCacheKey_(token),
-    JSON.stringify(publicAdmin_(admin)),
+    JSON.stringify(publicUser_(user)),
     SESSION_TTL_SECONDS
   );
-  return { token: token, user: publicAdmin_(admin) };
+  return { token: token, user: publicUser_(user) };
 }
 
-function requireAdmin_(token) {
+function requireUser_(token) {
   if (!token) throw new Error('La sesión expiró. Inicia sesión nuevamente.');
   const cache = CacheService.getScriptCache();
   const userJson = cache.get(sessionCacheKey_(String(token)));
   if (!userJson) throw new Error('La sesión expiró. Inicia sesión nuevamente.');
   const cachedUser = JSON.parse(userJson);
-  const admin = readAdministrator_();
-  if (!admin || !admin.active || admin.id !== cachedUser.id) {
+  const user = readUsers_().find(function (entry) { return entry.id === cachedUser.id; });
+  if (!user || !user.active) {
     cache.remove(sessionCacheKey_(String(token)));
     throw new Error('La sesión ya no es válida. Inicia sesión nuevamente.');
   }
-  return publicAdmin_(admin);
+  return publicUser_(user);
 }
 
-function publicAdmin_(admin) {
+function requireAdmin_(token) {
+  const user = requireUser_(token);
+  if (user.role !== 'admin') throw new Error('Esta operación requiere permisos de administrador.');
+  return user;
+}
+
+function publicUser_(user) {
   return {
-    id: admin.id,
-    firstName: admin.firstName,
-    lastName: admin.lastName,
-    email: admin.email,
-    role: 'admin'
+    id: user.id,
+    firstName: user.firstName,
+    lastName: user.lastName,
+    email: user.email,
+    role: user.role,
+    active: user.active,
+    createdAt: user.createdAt
   };
+}
+
+function productsForOrderUsers_(products) {
+  if (!Array.isArray(products)) return [];
+  return products.filter(function (product) { return product && product.id; })
+    .map(function (product) {
+      return {
+        id: String(product.id),
+        name: String(product.name || ''),
+        salePrice: Number(product.salePrice || 0),
+        isQuote: Boolean(product.isQuote)
+      };
+    });
 }
 
 function sessionCacheKey_(token) {
