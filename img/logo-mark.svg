@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <circle cx="50" cy="50" r="48" fill="#000"/>
+  <path d="M16 54 A34 34 0 0 1 84 54 L66 41 L50 31 L34 45 Z" fill="#e51922"/>
+  <path d="M15 58 L34 42 L50 28 L66 39 L85 56 L70 56 L50 42 L34 55 Z" fill="#fff"/>
+  <text x="50" y="83" text-anchor="middle" fill="#fff" font-family="Montserrat,sans-serif" font-weight="800" font-size="14">QUEWAR</text>
+</svg>

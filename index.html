@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quewar Outdoors · Calculadora de Costos, Pedidos y Finanzas</title>
+  <script src="./js/config.js"></script>
+  <!-- <script>
+    if (new URLSearchParams(window.location.search).get('demo') !== '1') {
+      window.location.replace(window.QUEWAR_CONFIG.gasWebAppUrl);
+    }
+  </script> -->
+  <link rel="icon" href="./img/logo-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./css/styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand-left">
+      <button type="button" id="btnHamMenu" class="ham-btn" aria-label="Abrir menú de secciones" aria-expanded="false">☰</button>
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <img src="./img/logo.png" alt="Quewar" onerror="this.onerror=null;this.src='./img/logo-mark.svg';">
+        </div>
+        <div class="brand-text">
+          <h1>QUEWAR OUTDOORS</h1>
+          <p id="activeSectionSub">Pedidos · Calendario · Gestión</p>
+        </div>
+      </div>
+    </div>
+    <div class="header-actions">
+      <span id="syncPill" class="sync-pill">⏳ Iniciando...</span>
+      <div id="userProfile" class="user-profile" hidden>
+        <span id="userLabel"></span>
+        <button type="button" class="hbtn" id="btnLogout">Salir</button>
+      </div>
+      <button type="button" class="hbtn" id="btnHelp">❓ Cómo se usa</button>
+      <button type="button" class="hbtn" id="btnDrive">☁️ Drive y Respaldo</button>
+    </div>
+  </div>
+</header>
+
+<!-- MENÚ DESPLEGABLE HAMBURGUESA (ARRIBA A LA IZQUIERDA) -->
+<div id="hamDrawer" class="ham-drawer" aria-hidden="true">
+  <div id="hamBackdrop" class="ham-backdrop"></div>
+  <aside class="ham-panel" aria-label="Menú de gestión">
+    <div class="ham-head">
+      <strong>QUEWAR · GESTIÓN</strong>
+      <button type="button" id="btnCloseHam" class="hbtn" aria-label="Cerrar menú">✕</button>
+    </div>
+    <nav class="ham-links">
+      <button type="button" class="ham-link" data-tab="productos">🎒 Productos</button>
+      <button type="button" class="ham-link" data-tab="stock">🏷️ Stock</button>
+      <button type="button" class="ham-link" data-tab="insumos">🧵 Insumos</button>
+      <button type="button" class="ham-link" data-tab="produccion">🛠️ Producción</button>
+      <button type="button" class="ham-link" data-tab="finanzas">📊 Finanzas</button>
+      <button type="button" class="ham-link" id="btnManageUsers" hidden>👥 Creación de usuarios</button>
+    </nav>
+    <div class="ham-foot">
+      Operación diaria en la barra inferior:<br>
+      <strong>Pedidos · Calendario · Mis Pedidos</strong>
+    </div>
+  </aside>
+</div>
+
+<main>
+  <!-- BARRA INFERIOR (3 SECCIONES PRINCIPALES) -->
+  <section id="tab-pedidos" class="tab-panel" aria-labelledby="tabbtn-pedidos"></section>
+  <section id="tab-calendario" class="tab-panel" aria-labelledby="tabbtn-calendario" hidden></section>
+  <section id="tab-mis-pedidos" class="tab-panel" aria-labelledby="tabbtn-mis-pedidos" hidden></section>
+
+  <!-- MENÚ HAMBURGUESA (5 SECCIONES DE GESTIÓN) -->
+  <section id="tab-productos" class="tab-panel" hidden></section>
+  <section id="tab-stock" class="tab-panel" hidden></section>
+  <section id="tab-insumos" class="tab-panel" hidden></section>
+  <section id="tab-produccion" class="tab-panel" hidden></section>
+  <section id="tab-finanzas" class="tab-panel" hidden></section>
+</main>
+
+<!-- BARRA INFERIOR CON SOLO 3 ICONOS -->
+<nav class="tabs" role="tablist" aria-label="Navegación principal">
+  <button type="button" role="tab" id="tabbtn-pedidos" data-tab="pedidos" class="on" aria-selected="true">
+    <span class="ico">🧾</span><span>Pedidos</span>
+  </button>
+  <button type="button" role="tab" id="tabbtn-calendario" data-tab="calendario" aria-selected="false">
+    <span class="ico">📅</span><span>Calendario</span>
+  </button>
+  <button type="button" role="tab" id="tabbtn-mis-pedidos" data-tab="mis-pedidos" aria-selected="false">
+    <span class="ico">📋</span><span>Mis Pedidos</span>
+  </button>
+</nav>
+
+
+<!-- MODAL: NUEVO / EDITAR INSUMO -->
+<dialog id="dlgInsumo" class="qmodal">
+  <div class="modal-head">
+    <h3 id="dlgInsumoTitle">Nuevo insumo</h3>
+    <button type="button" class="hbtn" data-close="dlgInsumo">✕</button>
+  </div>
+  <div class="modal-body" id="dlgInsumoBody"></div>
+</dialog>
+
+<!-- MODAL: NUEVO PRODUCTO -->
+<dialog id="dlgProducto" class="qmodal">
+  <div class="modal-head">
+    <h3>Nuevo producto Quewar</h3>
+    <button type="button" class="hbtn" data-close="dlgProducto">✕</button>
+  </div>
+  <div class="modal-body" id="dlgProductoBody"></div>
+</dialog>
+
+<!-- MODAL: COMO SE USA -->
+<dialog id="dlgHelp" class="qmodal">
+  <div class="modal-head">
+    <h3>Cómo usar el ecosistema Quewar</h3>
+    <button type="button" class="hbtn" data-close="dlgHelp">✕</button>
+  </div>
+  <div class="modal-body">
+    <div class="help-box">
+      <strong>Almacenamiento en la nube:</strong> Los datos se guardan en la carpeta privada de Google Drive (<code>quewar_calculadora_db.json</code>) después de iniciar sesión.
+    </div>
+    <ol style="padding-left:18px; margin:0 0 12px; display:grid; gap:8px;">
+      <li><strong>🧾 Pedidos:</strong> Cargá cliente, productos, <strong>adelanto</strong> (0%, 20%, 30%, 50%, 70% o monto manual) y la <strong>fecha de entrega</strong>. Al guardar, el pedido se registra en <em>Mis Pedidos</em> y aparece automáticamente en el <em>Calendario</em> interno.</li>
+      <li><strong>📅 Calendario:</strong> Visualizá todas las entregas del mes identificadas por color: <strong style="color:#dc2626">rojo (pendiente)</strong>, <strong style="color:#ea580c">naranja (en proceso)</strong> y <strong style="color:#16a34a">verde (entregado)</strong>.</li>
+      <li><strong>📋 Mis Pedidos:</strong> Consultá, filtrá, editá y cambiá el estado de cada pedido entre <em>Pendiente</em>, <em>En proceso</em> y <em>Entregado</em>.</li>
+      <li><strong>☰ Menú superior izquierdo:</strong> Accedé a <strong>Productos</strong> (costos y márgenes), <strong>Stock</strong> (unidades terminadas disponibles), <strong>Insumos</strong> (edición, eliminación y orden alfabético), <strong>Producción</strong> y <strong>Finanzas</strong>.</li>
+    </ol>
+    <button type="button" class="btn sec" style="width:100%" data-close="dlgHelp">Cerrar</button>
+  </div>
+</dialog>
+
+<!-- MODAL: DRIVE Y RESPALDO -->
+<dialog id="dlgDrive" class="qmodal">
+  <div class="modal-head">
+    <h3>Google Drive &amp; Copia de Datos</h3>
+    <button type="button" class="hbtn" data-close="dlgDrive">✕</button>
+  </div>
+  <div class="modal-body" id="dlgDriveBody"></div>
+</dialog>
+
+<dialog id="dlgUsers" class="qmodal">
+  <div class="modal-head">
+    <h3>Usuarios del sistema</h3>
+    <button type="button" class="hbtn" data-close="dlgUsers">✕</button>
+  </div>
+  <div class="modal-body">
+    <h4>Crear usuario</h4>
+    <form id="createUserForm" class="user-create-form">
+      <label class="lbl" for="newUserFirstName">Nombre</label>
+      <input id="newUserFirstName" type="text" maxlength="80" required>
+      <label class="lbl" for="newUserLastName">Apellido</label>
+      <input id="newUserLastName" type="text" maxlength="80" required>
+      <label class="lbl" for="newUserEmail">Correo electrónico</label>
+      <input id="newUserEmail" type="email" autocomplete="email" required>
+      <label class="lbl" for="newUserPassword">Clave (mínimo 12 caracteres)</label>
+      <input id="newUserPassword" type="password" autocomplete="new-password" minlength="12" required>
+      <label class="lbl" for="newUserRole">Perfil</label>
+      <select id="newUserRole" required>
+        <option value="pedidos">Gestión de pedidos</option>
+        <option value="admin">Administrador</option>
+      </select>
+      <button class="btn red" type="submit">Crear cuenta</button>
+    </form>
+    <h4>Usuarios registrados</h4>
+    <div id="usersList" class="users-list" aria-live="polite"></div>
+  </div>
+</dialog>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="./js/app.js"></script>
+</body>
+</html>

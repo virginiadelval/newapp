@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quewar · Conexión segura</title>
+</head>
+<body>
+  <script>
+    (function () {
+      'use strict';
+
+      const allowedParentOrigin = 'https://virginiadelval.github.io';
+      const allowedMethods = new Set([
+        'getAuthStatus',
+        'setupFirstAdmin',
+        'login',
+        'getCurrentUser',
+        'logout',
+        'listUsers',
+        'setUserActive',
+        'createUser',
+        'loadAppState',
+        'saveAppState',
+        'exportBackupToDrive',
+        'exportCsvToDrive'
+      ]);
+
+      function sendResponse(event, id, ok, value) {
+        event.source.postMessage({
+          type: 'QUEWAR_GAS_RESPONSE',
+          id: id,
+          ok: ok,
+          result: ok ? value : null,
+          error: ok ? null : value
+        }, event.origin);
+      }
+
+      window.addEventListener('message', function (event) {
+        if (event.source !== window.top || event.origin !== allowedParentOrigin) return;
+
+        const request = event.data;
+        if (
+          !request ||
+          request.type !== 'QUEWAR_GAS_CALL' ||
+          typeof request.id !== 'string' ||
+          !allowedMethods.has(request.method) ||
+          !Array.isArray(request.args)
+        ) return;
+
+        const runner = google.script.run
+          .withSuccessHandler(result => sendResponse(event, request.id, true, result))
+          .withFailureHandler(error => {
+            const message = error && error.message ? error.message : String(error);
+            sendResponse(event, request.id, false, message);
+          });
+
+        try {
+          runner[request.method].apply(runner, request.args);
+        } catch (error) {
+          const message = error && error.message ? error.message : String(error);
+          sendResponse(event, request.id, false, message);
+        }
+      });
+
+      if (window.top !== window) {
+        window.top.postMessage({ type: 'QUEWAR_GAS_BRIDGE_READY' }, allowedParentOrigin);
+      }
+    })();
+  </script>
+</body>
+</html>
