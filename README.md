@@ -21,6 +21,10 @@ En el primer acceso intenta migrar sin borrar el origen: importa `quewar_calcula
 5. Actualiza `gasWebAppUrl` en `js/config.js` con la URL `/exec` de la implementación y publica el sitio en GitHub Pages.
 6. Abre el sitio de Pages. En el primer inicio, completa la configuración del administrador con la clave `ADMIN_SETUP_KEY` y una contraseña de al menos 12 caracteres. La clave de instalación se elimina del proyecto al completar esta configuración.
 
+### Actualizar el backend
+
+Cuando cambie `apps-script/Code.gs`, copia su contenido actualizado al proyecto de Apps Script y crea una nueva versión en **Implementar → Administrar implementaciones → Editar → Nueva versión → Implementar**. La URL `/exec` normalmente se mantiene igual.
+
 La cuenta que implementa el script necesita permiso de edición en la carpeta de Drive y lectura de la hoja anterior para migrar. En el primer acceso, el script crea allí la planilla y solicita autorización para Drive y Sheets. No edites los encabezados de las pestañas: el servidor los valida.
 
 La aplicación transmite el token de sesión en cada operación autenticada. El botón de administración de usuarios se oculta porque este despliegue usa una única cuenta administradora. El enlace `?demo=1` continúa disponible para probar el frontend localmente; esa demo guarda sus cambios solo en el navegador.

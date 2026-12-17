@@ -36,16 +36,16 @@ const BRIDGE_METHODS = [
   'exportCsvToDrive'
 ];
 
+function spreadsheetText_(value) {
+  const text = String(value == null ? '' : value);
+  return /^[=+\-@]/.test(text) ? "'" + text : text;
+}
+
 function doGet(e) {
   if (!e || !e.parameter || e.parameter.bridge !== '1') {
     return HtmlService.createHtmlOutput(
       'Quewar backend activo. Este endpoint se utiliza desde GitHub Pages.'
     );
-  }
-
-  function spreadsheetText_(value) {
-    const text = String(value == null ? '' : value);
-    return /^[=+\-@]/.test(text) ? "'" + text : text;
   }
 
   const methods = JSON.stringify(BRIDGE_METHODS);
