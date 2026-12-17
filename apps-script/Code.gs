@@ -267,7 +267,6 @@ function getSheets_() {
     details: details,
     admin: admin
   };
-  migrateLegacyData_(sheets);
   return sheets;
 }
 
