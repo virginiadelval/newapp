@@ -13,7 +13,41 @@
   <link rel="icon" href="./img/logo-mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./css/styles.css">
 </head>
-<body>
+<body class="auth-locked">
+<section id="authScreen" class="auth-screen" aria-labelledby="authTitle">
+  <div class="auth-card">
+    <img class="auth-logo" src="./img/logo-mark.svg" alt="">
+    <p class="auth-eyebrow">QUEWAR OUTDOORS</p>
+    <h1 id="authTitle">Ingreso al sistema</h1>
+    <p class="auth-description">Acceso privado para la administración de Quewar.</p>
+    <div id="authError" class="auth-error" role="alert" hidden></div>
+    <div id="authLoading" class="auth-loading" role="status">Comprobando acceso seguro...</div>
+
+    <form id="authLoginForm" class="auth-form" hidden>
+      <label class="lbl" for="loginEmail">Correo electrónico</label>
+      <input id="loginEmail" type="email" autocomplete="username" required>
+      <label class="lbl" for="loginPassword">Clave</label>
+      <input id="loginPassword" type="password" autocomplete="current-password" required>
+      <button class="btn red" type="submit">Ingresar</button>
+    </form>
+
+    <form id="authSetupForm" class="auth-form" hidden>
+      <p class="auth-setup-note">Crea la cuenta administradora. Necesitas la clave de instalación configurada en Apps Script.</p>
+      <label class="lbl" for="setupKey">Clave de instalación</label>
+      <input id="setupKey" type="password" autocomplete="off" required>
+      <label class="lbl" for="setupFirstName">Nombre</label>
+      <input id="setupFirstName" type="text" autocomplete="given-name" maxlength="80" required>
+      <label class="lbl" for="setupLastName">Apellido</label>
+      <input id="setupLastName" type="text" autocomplete="family-name" maxlength="80" required>
+      <label class="lbl" for="setupEmail">Correo electrónico</label>
+      <input id="setupEmail" type="email" autocomplete="email" required>
+      <label class="lbl" for="setupPassword">Clave (mínimo 12 caracteres)</label>
+      <input id="setupPassword" type="password" autocomplete="new-password" minlength="12" required>
+      <button class="btn red" type="submit">Crear administrador</button>
+    </form>
+  </div>
+</section>
+
 <header class="topbar">
   <div class="topbar-inner">
     <div class="brand-left">
@@ -117,7 +151,7 @@
   </div>
   <div class="modal-body">
     <div class="help-box">
-      <strong>Almacenamiento en la nube:</strong> Los datos se guardan en la carpeta privada de Google Drive (<code>quewar_calculadora_db.json</code>) después de iniciar sesión.
+      <strong>Almacenamiento en la nube:</strong> Los datos del panel y los pedidos se guardan en Google Sheets después de iniciar sesión.
     </div>
     <ol style="padding-left:18px; margin:0 0 12px; display:grid; gap:8px;">
       <li><strong>🧾 Pedidos:</strong> Cargá cliente, productos, <strong>adelanto</strong> (0%, 20%, 30%, 50%, 70% o monto manual) y la <strong>fecha de entrega</strong>. Al guardar, el pedido se registra en <em>Mis Pedidos</em> y aparece automáticamente en el <em>Calendario</em> interno.</li>

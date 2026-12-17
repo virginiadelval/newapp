@@ -4663,14 +4663,10 @@
   if (DEMO_MODE) {
     enterDemoApp();
   } else {
-    currentUser = { firstName: 'Quewar', lastName: '', role: 'admin', id: 'public' };
-    document.getElementById('userProfile')?.setAttribute('hidden', '');
-    document.getElementById('btnManageUsers')?.setAttribute('hidden', '');
-    document.getElementById('authScreen')?.setAttribute('hidden', '');
-    document.body.classList.remove('auth-locked');
-    loadInitialState().catch(error => {
-      console.error('No se pudo cargar el estado:', error);
-      showToast(error.message || 'No se pudo cargar los datos.');
+    initializeAuthentication().catch(error => {
+      console.error('No se pudo iniciar la autenticación:', error);
+      setAuthMode('login');
+      setAuthError(error.message || 'No se pudo iniciar sesión.');
     });
   }
 })();
